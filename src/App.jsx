@@ -121,15 +121,28 @@ function App(){
   async function book(){
     if(!session){setNotice('Entre na sua conta antes de agendar.');setPage('account');return;}
     if(!barber||!time||!chosen.length){setNotice('Escolha os serviços, barbeiro, data e horário.');return;}
+    const whatsappWindow=window.open('about:blank','_blank');
     setLoading(true);setNotice('');
     const start=new Date(date+'T'+time+':00-03:00');
     const end=new Date(start.getTime()+duration*60000);
     const {data:appointmentId,error}=await supabase.rpc('create_booking',{p_barber_id:barber,p_starts_at:start.toISOString(),p_ends_at:end.toISOString(),p_service_ids:selected});
     setLoading(false);
-    if(error){setNotice(error.message);return;}
+    if(error){if(whatsappWindow)whatsappWindow.close();setNotice(error.message);return;}
     let notificationMessage='Agendamento confirmado! O pagamento será feito presencialmente após o atendimento.';
+    const selectedBarber=barbers.find(b=>b.id===barber);
+    const barberName=selectedBarber?.display_name||'Barbeiro';
+    const barberPhone=barberName.toLowerCase().includes('renan')?'555491030643':barberName.toLowerCase().includes('talisson')?'555499211160':null;
+    if(barberPhone&&whatsappWindow){
+      const clientName=profile?.full_name||session.user.user_metadata?.full_name||session.user.email||'Cliente';
+      const serviceNames=chosen.map(s=>s.name).join(', ');
+      const dateLabel=start.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'long'});
+      const message=`NOVO AGENDAMENTO — BARBEARIA DE ANDRADE\n\nCliente: ${clientName}\nServiço(s): ${serviceNames}\nData: ${dateLabel}\nHorário: ${time}\nBarbeiro: ${barberName}`;
+      whatsappWindow.location.href=`https://wa.me/${barberPhone}?text=${encodeURIComponent(message)}`;
+    }else if(whatsappWindow){whatsappWindow.close();}
     const {error:pushError}=await supabase.functions.invoke('send-booking-notification',{body:{appointment_id:appointmentId}});
     if(pushError){console.error('Falha ao enviar confirmação push:',pushError);notificationMessage+=' A confirmação foi salva, mas não foi possível enviar a notificação push agora.';}
+    if(!barberPhone)notificationMessage+=' Não foi possível identificar o WhatsApp do barbeiro.';
+    else notificationMessage+=' O WhatsApp do barbeiro foi aberto com a mensagem pronta; confirme o envio no WhatsApp.';
     setNotice(notificationMessage);
     setSelected([]);setTime('');setPage('account');
   }
