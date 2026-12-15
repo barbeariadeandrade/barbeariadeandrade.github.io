@@ -139,7 +139,7 @@ exception when exclusion_violation then
 end; $$;
 
 create or replace function public.cancel_booking(p_appointment_id uuid)
-returns void language plpgsql security definer set search_path=public as $
+returns void language plpgsql security definer set search_path=public as $$
 declare owner_id uuid;
 begin
   if auth.uid() is null then raise exception 'Faça login.'; end if;
@@ -148,7 +148,7 @@ begin
   if owner_id <> auth.uid() and not public.is_admin() then raise exception 'Sem permissão.'; end if;
   update public.appointments set status='cancelled'
   where id=p_appointment_id and status in ('pending','confirmed');
-end; $;
+end; $$;
 
 alter table public.profiles enable row level security;
 alter table public.services enable row level security;
