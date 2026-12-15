@@ -107,7 +107,7 @@ function App(){
     setSelected([]);setTime('');setPage('account');
   }
   async function cancelBooking(id){
-    const {error}=await supabase.from('appointments').update({status:'cancelled'}).eq('id',id);
+    const {error}=await supabase.rpc('cancel_booking',{p_appointment_id:id});
     setNotice(error?error.message:'Solicitação de cancelamento registrada.');
     const {data}=await supabase.from('appointments').select('*, appointment_services(*, services(name))').order('starts_at');
     setAppointments(data||[]);
