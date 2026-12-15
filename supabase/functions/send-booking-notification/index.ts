@@ -30,7 +30,7 @@ Deno.serve(async (req) => {
       return json({ error: "Faltam secrets obrigatórios no Supabase." }, 500);
     }
 
-    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\\s+/i, "");
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     if (!token) return json({ error: "Não autenticado." }, 401);
 
     const authClient = createClient(supabaseUrl, anonKey);
