@@ -21,6 +21,7 @@ create table if not exists public.services (
   sort_order integer not null default 0,
   created_at timestamptz not null default now()
 );
+create unique index if not exists services_unique_name on public.services(name);
 create table if not exists public.barbers (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users(id),
@@ -137,6 +138,18 @@ exception when exclusion_violation then
   raise exception 'Este horário acabou de ser reservado. Escolha outro.';
 end; $$;
 
+create or replace function public.cancel_booking(p_appointment_id uuid)
+returns void language plpgsql security definer set search_path=public as $
+declare owner_id uuid;
+begin
+  if auth.uid() is null then raise exception 'Faça login.'; end if;
+  select client_id into owner_id from public.appointments where id=p_appointment_id;
+  if owner_id is null then raise exception 'Agendamento não encontrado.'; end if;
+  if owner_id <> auth.uid() and not public.is_admin() then raise exception 'Sem permissão.'; end if;
+  update public.appointments set status='cancelled'
+  where id=p_appointment_id and status in ('pending','confirmed');
+end; $;
+
 alter table public.profiles enable row level security;
 alter table public.services enable row level security;
 alter table public.barbers enable row level security;
@@ -181,7 +194,7 @@ insert into public.services(name,price_cents,duration_minutes,sort_order) values
 ('Luzes',0,180,4),('Platinado',0,180,5),('Corte Express Plano',2500,25,6),
 ('Barba Express Plano',2500,25,7),('Corte & Barba Express Plano',5000,50,8),
 ('Corte',4000,40,9),('Barba',3500,30,10),('Sobrancelha',1500,10,11)
-on conflict do nothing;
+on conflict(name) do nothing;
 
 -- Após criar sua conta no site, promova-a manualmente pelo SQL Editor:
 -- update public.profiles set role='admin' where id=(select id from auth.users where email='SEU_EMAIL');
