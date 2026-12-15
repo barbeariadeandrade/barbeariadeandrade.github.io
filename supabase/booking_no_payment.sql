@@ -1,7 +1,62 @@
--- Execute este arquivo no Supabase SQL Editor para permitir agendamentos sem pagamento online.
--- Valores dos serviços são apenas informativos; o pagamento é feito presencialmente.
+-- Barbearia De Andrade: agendamento sem pagamento online,
+-- funcionamento de segunda a sábado, 08:00 às 22:00,
+-- horários em intervalos de 45 minutos (40 min de serviço + 5 min de intervalo).
+-- Execute este arquivo inteiro no Supabase SQL Editor.
+
 update public.services set allow_free_booking = true;
 
+-- Aplica o horário informado a todos os barbeiros ativos.
+delete from public.working_hours
+where barber_id in (select id from public.barbers where active = true);
+
+insert into public.working_hours(barber_id, weekday, opens_at, closes_at, active)
+select b.id, d.weekday, time '08:00', time '22:00', true
+from public.barbers b
+cross join (values (1),(2),(3),(4),(5),(6)) as d(weekday)
+where b.active = true;
+
+-- Horários começam de 45 em 45 minutos.
+-- A disponibilidade considera duração do serviço + 5 minutos de intervalo.
+create or replace function public.available_slots(p_barber_id uuid,p_day date,p_duration_minutes integer)
+returns table(slot text)
+language sql stable security definer set search_path=public as $$
+  with hours as (
+    select * from public.working_hours
+    where barber_id=p_barber_id and weekday=extract(dow from p_day)::int and active
+  ), candidates as (
+    select gs as starts_at,
+      gs + make_interval(mins=>greatest(p_duration_minutes,40) + 5) as blocked_until,
+      h.*
+    from hours h,
+    lateral generate_series(
+      (p_day + h.opens_at) at time zone 'America/Sao_Paulo',
+      ((p_day + h.closes_at) at time zone 'America/Sao_Paulo') - make_interval(mins=>greatest(p_duration_minutes,40) + 5),
+      interval '45 minutes'
+    ) gs
+  )
+  select to_char(c.starts_at at time zone 'America/Sao_Paulo','HH24:MI')
+  from candidates c
+  where (c.break_start is null or not (
+      c.starts_at < ((p_day+c.break_end) at time zone 'America/Sao_Paulo')
+      and c.blocked_until > ((p_day+c.break_start) at time zone 'America/Sao_Paulo')
+    ))
+    and not exists(
+      select 1 from public.appointments a
+      where a.barber_id=p_barber_id and a.status in ('pending','confirmed')
+        and tstzrange(a.starts_at,a.ends_at + interval '5 minutes','[)') &&
+            tstzrange(c.starts_at,c.blocked_until,'[)')
+    )
+    and not exists(
+      select 1 from public.blocked_times b
+      where b.barber_id=p_barber_id
+        and tstzrange(b.starts_at,b.ends_at,'[)') &&
+            tstzrange(c.starts_at,c.blocked_until,'[)')
+    )
+    and c.starts_at > now()
+  order by 1;
+$$;
+
+-- Registra a reserva sem cobrar online. Pagamento presencial.
 create or replace function public.create_booking(
   p_barber_id uuid,
   p_starts_at timestamptz,
