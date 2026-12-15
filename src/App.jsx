@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
-import { Scissors, CalendarDays, Clock3, UserRound, LogOut, Menu, X, ArrowRight, Check, ShieldCheck, Instagram, MapPin, Phone, Mail, ChevronRight, Sparkles } from 'lucide-react';
+import { Scissors, CalendarDays, Clock3, UserRound, LogOut, Menu, X, ArrowRight, Check, ShieldCheck, Instagram, MapPin, Phone, Mail, ChevronRight, Sparkles, MessageCircle } from 'lucide-react';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -167,5 +167,5 @@ function App(){
   </div>;
 }
 function ServiceGrid({services,selected,toggle}){return <div className="service-grid">{services.map((s,i)=><button key={s.id} className={selected.includes(s.id)?'service-card chosen':'service-card'} onClick={()=>toggle(s.id)}><div className={'service-image image-'+(i%5)}><span>{String(i+1).padStart(2,'0')}</span>{selected.includes(s.id)&&<i><Check size={18}/></i>}</div><div className="service-info"><h3>{s.name}</h3><div><b>{money(s.price_cents)}</b><small><Clock3 size={13}/> {s.duration_minutes} min</small></div></div></button>)}</div>}
-function Footer(){return <footer className="footer"><div className="brand"><span className="brand-mark"><Scissors size={20}/></span><span>DE ANDRADE<small>BARBEARIA</small></span></div><p>Estilo, cuidado e personalidade.</p><div className="footer-contact"><span><MapPin size={15}/> Endereço a configurar</span><span><Phone size={15}/> Telefone a configurar</span><a href="https://www.instagram.com/studio_deandrade/" target="_blank" rel="noreferrer"><Instagram size={15}/> @studio_deandrade</a></div><small>© {new Date().getFullYear()} Barbearia De Andrade. Todos os direitos reservados.</small></footer>}
+function Footer(){return <footer className="footer"><div className="brand"><span className="brand-mark"><Scissors size={20}/></span><span>DE ANDRADE<small>BARBEARIA</small></span></div><p>Estilo, cuidado e personalidade.</p><div className="footer-contact"><span><MapPin size={15}/> Endereço a configurar</span><a href="https://wa.me/555499211160" target="_blank" rel="noreferrer" aria-label="WhatsApp de Talisson de Andrade"><MessageCircle size={15}/> Talisson de Andrade — WhatsApp</a><a href="https://wa.me/555491030643" target="_blank" rel="noreferrer" aria-label="WhatsApp de Renan de Andrade"><MessageCircle size={15}/> Renan de Andrade — WhatsApp</a><a href="https://www.instagram.com/studio_deandrade/" target="_blank" rel="noreferrer"><Instagram size={15}/> @studio_deandrade</a></div><small>© {new Date().getFullYear()} Barbearia De Andrade. Todos os direitos reservados.</small></footer>}
 export default App;
