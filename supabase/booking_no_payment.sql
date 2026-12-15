@@ -1,6 +1,7 @@
--- Barbearia De Andrade: agendamento sem pagamento online,
--- funcionamento de segunda a sábado, 08:00 às 22:00,
--- horários em intervalos de 45 minutos (40 min de serviço + 5 min de intervalo).
+-- Barbearia De Andrade: agendamento sem pagamento online.
+-- Funcionamento de segunda a sábado, 08:00 às 22:00.
+-- Novos horários são oferecidos em intervalos de 50 minutos.
+-- Cada reserva bloqueia exatamente a duração total dos serviços escolhidos.
 -- Execute este arquivo inteiro no Supabase SQL Editor.
 
 update public.services set allow_free_booking = true;
@@ -15,8 +16,8 @@ from public.barbers b
 cross join (values (1),(2),(3),(4),(5),(6)) as d(weekday)
 where b.active = true;
 
--- Horários começam de 45 em 45 minutos.
--- A disponibilidade considera duração do serviço + 5 minutos de intervalo.
+-- A grade segue de 50 em 50 minutos, mas o bloqueio usa a duração real
+-- dos serviços selecionados (ex.: Luzes = 180 minutos).
 create or replace function public.available_slots(p_barber_id uuid,p_day date,p_duration_minutes integer)
 returns table(slot text)
 language sql stable security definer set search_path=public as $$
@@ -25,13 +26,13 @@ language sql stable security definer set search_path=public as $$
     where barber_id=p_barber_id and weekday=extract(dow from p_day)::int and active
   ), candidates as (
     select gs as starts_at,
-      gs + make_interval(mins=>greatest(p_duration_minutes,40) + 5) as blocked_until,
+      gs + make_interval(mins=>greatest(p_duration_minutes,1)) as blocked_until,
       h.*
     from hours h,
     lateral generate_series(
       (p_day + h.opens_at) at time zone 'America/Sao_Paulo',
-      ((p_day + h.closes_at) at time zone 'America/Sao_Paulo') - make_interval(mins=>greatest(p_duration_minutes,40) + 5),
-      interval '45 minutes'
+      ((p_day + h.closes_at) at time zone 'America/Sao_Paulo') - make_interval(mins=>greatest(p_duration_minutes,1)),
+      interval '50 minutes'
     ) gs
   )
   select to_char(c.starts_at at time zone 'America/Sao_Paulo','HH24:MI')
@@ -43,7 +44,7 @@ language sql stable security definer set search_path=public as $$
     and not exists(
       select 1 from public.appointments a
       where a.barber_id=p_barber_id and a.status in ('pending','confirmed')
-        and tstzrange(a.starts_at,a.ends_at + interval '5 minutes','[)') &&
+        and tstzrange(a.starts_at,a.ends_at,'[)') &&
             tstzrange(c.starts_at,c.blocked_until,'[)')
     )
     and not exists(
@@ -100,7 +101,7 @@ begin
   end if;
 
   insert into public.appointments(client_id,barber_id,starts_at,ends_at,total_cents,duration_minutes)
-  values(auth.uid(),p_barber_id,p_starts_at,p_ends_at,total,duration)
+  values(auth.uid(),p_barber_id,p_starts_at,p_ends_at,total)
   returning id into new_id;
 
   insert into public.appointment_services(appointment_id,service_id,price_cents,duration_minutes)
