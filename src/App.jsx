@@ -61,7 +61,7 @@ function App(){
       if(error){setNotice(error.message);setAppointments([]);return;}
       setAppointments(a||[]);
     })();
-  },[session]);
+  },[session,page]);
   useEffect(()=>{
     if(!supabase || !barber || !date || !selected.length)return;
     loadSlots();
