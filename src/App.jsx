@@ -136,8 +136,8 @@ function App(){
     const {error}=await supabase.rpc('cancel_booking',{p_appointment_id:id});
     if(error){setNotice(error.message);return;}
     setAppointments(current=>current.filter(a=>a.id!==id));
-    const {error:pushError}=await supabase.functions.invoke('send-cancellation-notification',{body:{appointment_id:id}});
-    setNotice(pushError?'Horário cancelado e removido da agenda, mas não foi possível avisar o barbeiro.':'Horário cancelado. Ele foi removido das agendas e o barbeiro foi avisado.');
+    const {data:pushData,error:pushError}=await supabase.functions.invoke('send-cancellation-notification',{body:{appointment_id:id}});
+    setNotice(pushError||!pushData?.sent?'Horário cancelado e removido da agenda, mas não foi possível confirmar o aviso ao barbeiro.':'Horário cancelado. Ele foi removido das agendas e o barbeiro foi avisado.');
     const {data}=await supabase.from('appointments').select('*, barbers(display_name), appointment_services(*, services(name))').neq('status','cancelled').order('starts_at');
     setAppointments(data||[]);
   }
