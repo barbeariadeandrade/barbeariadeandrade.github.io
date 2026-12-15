@@ -1,0 +1,135 @@
+import { useEffect, useMemo, useState } from 'react';
+import { createClient } from '@supabase/supabase-js';
+import { Scissors, CalendarDays, Clock3, UserRound, LogOut, Menu, X, ArrowRight, Check, ShieldCheck, Instagram, MapPin, Phone, Mail, ChevronRight, Sparkles } from 'lucide-react';
+
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabase = SUPABASE_URL && SUPABASE_ANON_KEY ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+const initialServices = [
+  ['Pezinho',15,10],['Corte & Sobrancelha',55,50],['Corte & Barba',70,60],
+  ['Luzes',0,180],['Platinado',0,180],['Corte Express Plano',25,25],
+  ['Barba Express Plano',25,25],['Corte & Barba Express Plano',50,50],
+  ['Corte',40,40],['Barba',35,30],['Sobrancelha',15,10]
+].map(([name,price,duration])=>({id:name,name,price_cents:price*100,duration_minutes:duration,active:true}));
+
+const money = cents => (cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const today = () => { const d=new Date(); return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); };
+
+function App(){
+  const [session,setSession]=useState(null);
+  const [profile,setProfile]=useState(null);
+  const [services,setServices]=useState(initialServices);
+  const [barbers,setBarbers]=useState([]);
+  const [appointments,setAppointments]=useState([]);
+  const [page,setPage]=useState('home');
+  const [menu,setMenu]=useState(false);
+  const [authMode,setAuthMode]=useState('login');
+  const [auth,setAuth]=useState({name:'',phone:'',email:'',password:''});
+  const [selected,setSelected]=useState([]);
+  const [barber,setBarber]=useState('');
+  const [date,setDate]=useState(today());
+  const [time,setTime]=useState('');
+  const [slots,setSlots]=useState([]);
+  const [loading,setLoading]=useState(false);
+  const [notice,setNotice]=useState('');
+  const [adminTab,setAdminTab]=useState('agenda');
+
+  useEffect(()=>{
+    if(!supabase)return;
+    supabase.auth.getSession().then(({data})=>setSession(data.session));
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>setSession(next));
+    return ()=>subscription.unsubscribe();
+  },[]);
+  useEffect(()=>{
+    if(!supabase)return;
+    loadPublic();
+  },[]);
+  useEffect(()=>{
+    if(!supabase || !session?.user)return;
+    (async()=>{
+      const [{data:p},{data:a}]=await Promise.all([
+        supabase.from('profiles').select('*').eq('id',session.user.id).maybeSingle(),
+        supabase.from('appointments').select('*, appointment_services(*, services(name))').order('starts_at',{ascending:true})
+      ]);
+      setProfile(p); setAppointments(a||[]);
+    })();
+  },[session]);
+  useEffect(()=>{
+    if(!supabase || !barber || !date || !selected.length)return;
+    loadSlots();
+  },[barber,date,selected]);
+  async function loadPublic(){
+    const [{data:s},{data:b}]=await Promise.all([
+      supabase.from('services').select('*').eq('active',true).order('sort_order'),
+      supabase.from('barbers').select('id,display_name').eq('active',true).order('display_name')
+    ]);
+    if(s?.length)setServices(s);
+    if(b)setBarbers(b);
+  }
+  async function loadSlots(){
+    setSlots([]);setTime('');
+    const duration=selected.reduce((n,id)=>n+(services.find(s=>s.id===id)?.duration_minutes||0),0);
+    const {data,error}=await supabase.rpc('available_slots',{p_barber_id:barber,p_day:date,p_duration_minutes:duration});
+    if(error){setNotice(error.message);return;}
+    setSlots(data||[]);
+  }
+  const chosen=useMemo(()=>services.filter(s=>selected.includes(s.id)),[services,selected]);
+  const total=chosen.reduce((n,s)=>n+s.price_cents,0);
+  const duration=chosen.reduce((n,s)=>n+s.duration_minutes,0);
+  const isAdmin=profile?.role==='admin';
+  function toggleService(id){setSelected(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);}
+  async function submitAuth(e){
+    e.preventDefault();if(!supabase){setNotice('Configure o Supabase para ativar cadastro e login.');return;}
+    setLoading(true);setNotice('');
+    try{
+      if(authMode==='signup'){
+        const {error}=await supabase.auth.signUp({email:auth.email,password:auth.password,options:{data:{full_name:auth.name,phone:auth.phone}}});
+        if(error)throw error;setNotice('Cadastro enviado. Verifique seu e-mail para confirmar a conta.');
+      }else{
+        const {error}=await supabase.auth.signInWithPassword({email:auth.email,password:auth.password});
+        if(error)throw error;setPage('home');
+      }
+    }catch(err){setNotice(err.message||'Não foi possível concluir.');}
+    finally{setLoading(false);}
+  }
+  async function book(){
+    if(!session){setNotice('Entre na sua conta antes de agendar.');setPage('account');return;}
+    if(!barber||!time||!chosen.length){setNotice('Escolha os serviços, barbeiro, data e horário.');return;}
+    if(chosen.some(s=>s.price_cents===0)){setNotice('Luzes e Platinado precisam ter o preço configurado pelo administrador antes do agendamento.');return;}
+    setLoading(true);setNotice('');
+    const start=new Date(date+'T'+time+':00-03:00');
+    const end=new Date(start.getTime()+duration*60000);
+    const {error}=await supabase.rpc('create_booking',{p_barber_id:barber,p_starts_at:start.toISOString(),p_ends_at:end.toISOString(),p_service_ids:selected});
+    setLoading(false);
+    if(error){setNotice(error.message);return;}
+    setNotice('Agendamento registrado! Você pode acompanhar em Minha Conta.');
+    setSelected([]);setTime('');setPage('account');
+  }
+  async function cancelBooking(id){
+    const {error}=await supabase.from('appointments').update({status:'cancelled'}).eq('id',id);
+    setNotice(error?error.message:'Solicitação de cancelamento registrada.');
+    const {data}=await supabase.from('appointments').select('*, appointment_services(*, services(name))').order('starts_at');
+    setAppointments(data||[]);
+  }
+  async function signOut(){await supabase?.auth.signOut();setProfile(null);setPage('home');}
+  const startBooking=()=>{setPage('booking');window.scrollTo({top:0,behavior:'smooth'});};
+  return <div className="app">
+    <header className="header"><a className="brand" href="#" onClick={e=>{e.preventDefault();setPage('home')}}><span className="brand-mark"><Scissors size={22}/></span><span>DE ANDRADE<small>BARBEARIA</small></span></a>
+      <button className="menu-toggle" onClick={()=>setMenu(!menu)} aria-label="Abrir menu">{menu?<X/>:<Menu/>}</button>
+      <nav className={menu?'nav open':'nav'}><button onClick={()=>setPage('home')}>Início</button><button onClick={()=>setPage('services')}>Serviços</button><button onClick={startBooking}>Agendar</button>{session?<><button onClick={()=>setPage('account')}>Minha conta</button>{isAdmin&&<button onClick={()=>setPage('admin')}>Painel</button>}<button className="nav-login" onClick={signOut}><LogOut size={15}/> Sair</button></>:<button className="nav-login" onClick={()=>setPage('account')}>Entrar <ArrowRight size={15}/></button>}</nav>
+    </header>
+    {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Fechar">×</button></div>}
+    {page==='home'&&<><main><section className="hero"><div className="hero-copy"><span className="eyebrow"><span/> EXPERIÊNCIA DE BARBEARIA</span><h1>Seu estilo.<br/><em>Sua identidade.</em></h1><p>Mais do que um corte, uma experiência feita para você. Escolha seu serviço e reserve seu horário em poucos cliques.</p><div className="hero-actions"><button className="btn primary" onClick={startBooking}>Agendar horário <ArrowRight size={17}/></button><button className="btn ghost" onClick={()=>setPage('services')}>Conhecer serviços</button></div><div className="hero-proof"><div className="proof-icon"><Scissors size={18}/></div><span>Precisão em cada detalhe<small>Atendimento com hora marcada</small></span></div></div><div className="hero-photo"><div className="photo-overlay"/><div className="photo-caption"><span>DE ANDRADE</span><small>TRADIÇÃO • ESTILO • PERSONALIDADE</small></div></div><div className="hero-index">01 <span/> 03</div></section>
+      <section className="intro section"><div><span className="eyebrow">A BARBEARIA</span><h2>O cuidado que<br/>seu estilo merece.</h2></div><p>Um ambiente pensado para quem valoriza qualidade, atenção aos detalhes e um atendimento sem pressa. Aqui, seu horário é respeitado.</p></section>
+      <section className="section services-preview"><div className="section-head"><div><span className="eyebrow">ESCOLHA SEU SERVIÇO</span><h2>Serviços em destaque</h2></div><button className="text-link" onClick={()=>setPage('services')}>Ver todos <ArrowRight size={16}/></button></div><ServiceGrid services={services.slice(0,4)} selected={selected} toggle={toggleService}/></section>
+      <section className="booking-banner"><div><span className="eyebrow">SEU PRÓXIMO VISUAL COMEÇA AQUI</span><h2>Reserve seu momento.</h2><p>Escolha o serviço, encontre o melhor horário e deixe o resto com a gente.</p></div><button className="btn primary" onClick={startBooking}>Agendar agora <ArrowRight size={17}/></button></section></main><Footer/></>}
+    {page==='services'&&<main className="inner-page"><div className="page-title"><span className="eyebrow">QUALIDADE EM CADA DETALHE</span><h1>Nossos <em>serviços.</em></h1><p>Escolha o cuidado ideal para o seu estilo.</p></div><ServiceGrid services={services} selected={selected} toggle={toggleService}/><div className="center-action"><button className="btn primary" onClick={startBooking}>Continuar para agendamento <ArrowRight size={17}/></button></div></main>}
+    {page==='booking'&&<main className="inner-page narrow"><div className="page-title"><span className="eyebrow">RESERVA ONLINE</span><h1>Agende seu <em>horário.</em></h1><p>Selecione os serviços e encontre um horário disponível.</p></div><div className="booking-layout"><div className="booking-main"><div className="step"><b>01</b><div><h3>Escolha os serviços</h3><p>Você pode selecionar mais de um.</p></div></div><ServiceGrid services={services} selected={selected} toggle={toggleService}/><div className="step"><b>02</b><div><h3>Escolha o profissional</h3><p>Selecione quem fará seu atendimento.</p></div></div>{barbers.length?<select value={barber} onChange={e=>setBarber(e.target.value)}><option value="">Selecione o barbeiro</option>{barbers.map(b=><option key={b.id} value={b.id}>{b.display_name}</option>)}</select>:<p className="hint">Os profissionais aparecerão aqui quando forem cadastrados no painel do Supabase.</p>}<div className="step"><b>03</b><div><h3>Data e horário</h3><p>Somente horários disponíveis serão exibidos.</p></div></div><input type="date" min={today()} value={date} onChange={e=>setDate(e.target.value)}/><div className="slots">{slots.length?slots.map(s=><button key={s.slot} className={time===s.slot?'slot active':'slot'} onClick={()=>setTime(s.slot)}>{s.slot}</button>):<p className="hint">Selecione os serviços e o barbeiro para consultar a disponibilidade.</p>}</div></div><aside className="summary"><h3>Resumo do agendamento</h3>{chosen.length?chosen.map(s=><div className="summary-line" key={s.id}><span>{s.name}<small>{s.duration_minutes} min</small></span><b>{money(s.price_cents)}</b></div>):<p className="hint">Nenhum serviço selecionado.</p>}<div className="summary-total"><span>Total</span><b>{money(total)}</b></div><p className="summary-time"><Clock3 size={15}/> Duração estimada: {duration} min</p><button className="btn primary full" disabled={!chosen.length||loading} onClick={book}>{loading?'Confirmando...':'Confirmar agendamento'} <ArrowRight size={16}/></button><small className="secure"><ShieldCheck size={14}/> Seus dados são protegidos.</small></aside></div></main>}
+    {page==='account'&&<main className="inner-page narrow"><div className="page-title"><span className="eyebrow">ÁREA DO CLIENTE</span><h1>Minha <em>conta.</em></h1><p>Acesse seus dados e acompanhe seus horários.</p></div>{!session?<form className="auth-card" onSubmit={submitAuth}><div className="auth-tabs"><button type="button" className={authMode==='login'?'selected':''} onClick={()=>setAuthMode('login')}>Entrar</button><button type="button" className={authMode==='signup'?'selected':''} onClick={()=>setAuthMode('signup')}>Criar conta</button></div>{authMode==='signup'&&<><label>Nome completo<input required value={auth.name} onChange={e=>setAuth({...auth,name:e.target.value})} placeholder="Seu nome"/></label><label>Telefone<input required value={auth.phone} onChange={e=>setAuth({...auth,phone:e.target.value})} placeholder="(00) 00000-0000"/></label></>}<label>E-mail<input required type="email" value={auth.email} onChange={e=>setAuth({...auth,email:e.target.value})} placeholder="voce@email.com"/></label><label>Senha<input required type="password" minLength="6" value={auth.password} onChange={e=>setAuth({...auth,password:e.target.value})} placeholder="Sua senha"/></label><button className="btn primary full" disabled={loading}>{loading?'Aguarde...':authMode==='login'?'Entrar na minha conta':'Criar minha conta'} <ArrowRight size={16}/></button><p className="hint">Autenticação segura via Supabase. A recuperação de senha pode ser ativada após configurar o provedor de e-mail.</p></form>:<div className="account-panel"><div className="account-welcome"><UserRound/><div><h3>Olá, {profile?.full_name||session.user.email}</h3><p>{session.user.email}</p></div></div><h3>Meus agendamentos</h3>{appointments.filter(a=>a.client_id===session.user.id).length?appointments.filter(a=>a.client_id===session.user.id).map(a=><div className="appointment" key={a.id}><div><b>{new Date(a.starts_at).toLocaleString('pt-BR',{dateStyle:'medium',timeStyle:'short'})}</b><small>{a.status}</small></div><button onClick={()=>cancelBooking(a.id)}>Cancelar</button></div>):<p className="hint">Você ainda não possui agendamentos.</p>}<button className="btn ghost" onClick={startBooking}>Fazer novo agendamento</button></div>}</main>}
+    {page==='admin'&&<main className="inner-page"><div className="page-title"><span className="eyebrow">GESTÃO DA BARBEARIA</span><h1>Painel <em>administrativo.</em></h1></div>{!isAdmin?<p className="hint">Acesso restrito. Entre com uma conta autorizada como administradora.</p>:<div className="admin-panel"><div className="admin-tabs"><button onClick={()=>setAdminTab('agenda')}>Agendamentos</button><button onClick={()=>setAdminTab('servicos')}>Serviços</button></div>{adminTab==='agenda'?appointments.map(a=><div className="appointment" key={a.id}><div><b>{new Date(a.starts_at).toLocaleString('pt-BR')}</b><small>{a.status} • {a.client_id}</small></div><button onClick={()=>cancelBooking(a.id)}>Cancelar</button></div>):<p className="hint">Os serviços são gerenciados diretamente na tabela services do Supabase nesta primeira versão.</p>}</div>}</main>}
+  </div>;
+}
+function ServiceGrid({services,selected,toggle}){return <div className="service-grid">{services.map((s,i)=><button key={s.id} className={selected.includes(s.id)?'service-card chosen':'service-card'} onClick={()=>toggle(s.id)}><div className={'service-image image-'+(i%5)}><span>{String(i+1).padStart(2,'0')}</span>{selected.includes(s.id)&&<i><Check size={18}/></i>}</div><div className="service-info"><h3>{s.name}</h3><div><b>{money(s.price_cents)}</b><small><Clock3 size={13}/> {s.duration_minutes} min</small></div></div></button>)}</div>}
+function Footer(){return <footer className="footer"><div className="brand"><span className="brand-mark"><Scissors size={20}/></span><span>DE ANDRADE<small>BARBEARIA</small></span></div><p>Estilo, cuidado e personalidade.</p><div className="footer-contact"><span><MapPin size={15}/> Endereço a configurar</span><span><Phone size={15}/> Telefone a configurar</span></div><small>© {new Date().getFullYear()} Barbearia De Andrade. Todos os direitos reservados.</small></footer>}
+export default App;
