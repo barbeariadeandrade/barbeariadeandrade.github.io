@@ -101,7 +101,7 @@ begin
   end if;
 
   insert into public.appointments(client_id,barber_id,starts_at,ends_at,total_cents,duration_minutes)
-  values(auth.uid(),p_barber_id,p_starts_at,p_ends_at,total)
+  values(auth.uid(),p_barber_id,p_starts_at,p_ends_at,total,duration)
   returning id into new_id;
 
   insert into public.appointment_services(appointment_id,service_id,price_cents,duration_minutes)
