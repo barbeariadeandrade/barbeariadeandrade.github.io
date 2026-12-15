@@ -48,6 +48,7 @@ function App(){
     loadPublic();
   },[]);
   useEffect(()=>{
+    if(session?.user?.id){window.OneSignalDeferred=window.OneSignalDeferred||[];window.OneSignalDeferred.push(async function(OneSignal){try{await OneSignal.login(session.user.id);}catch(error){console.error('OneSignal login:',error);}});}
     if(!supabase || !session?.user){setProfile(null);setBarberProfile(null);setAppointments([]);return;}
     (async()=>{
       const [{data:p},{data:assigned}]=await Promise.all([
@@ -122,10 +123,13 @@ function App(){
     setLoading(true);setNotice('');
     const start=new Date(date+'T'+time+':00-03:00');
     const end=new Date(start.getTime()+duration*60000);
-    const {error}=await supabase.rpc('create_booking',{p_barber_id:barber,p_starts_at:start.toISOString(),p_ends_at:end.toISOString(),p_service_ids:selected});
+    const {data:appointmentId,error}=await supabase.rpc('create_booking',{p_barber_id:barber,p_starts_at:start.toISOString(),p_ends_at:end.toISOString(),p_service_ids:selected});
     setLoading(false);
     if(error){setNotice(error.message);return;}
-    setNotice('Agendamento confirmado! O pagamento será feito presencialmente após o atendimento.');
+    let notificationMessage='Agendamento confirmado! O pagamento será feito presencialmente após o atendimento.';
+    const {error:pushError}=await supabase.functions.invoke('send-booking-notification',{body:{appointment_id:appointmentId}});
+    if(pushError){console.error('Falha ao enviar confirmação push:',pushError);notificationMessage+=' A confirmação foi salva, mas não foi possível enviar a notificação push agora.';}
+    setNotice(notificationMessage);
     setSelected([]);setTime('');setPage('account');
   }
   async function cancelBooking(id){
