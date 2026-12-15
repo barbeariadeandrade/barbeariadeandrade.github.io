@@ -101,7 +101,7 @@ language sql stable security definer set search_path=public as $$
     lateral generate_series(
       (p_day + h.opens_at) at time zone 'America/Sao_Paulo',
       ((p_day + h.closes_at) at time zone 'America/Sao_Paulo') - make_interval(mins=>p_duration_minutes),
-      interval '30 minutes'
+      interval '50 minutes'
     ) gs
   )
   select to_char(c.starts_at at time zone 'America/Sao_Paulo','HH24:MI')
