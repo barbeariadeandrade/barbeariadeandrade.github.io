@@ -57,7 +57,7 @@ function App(){
       ]);
       setProfile(p);
       setBarberProfile(assigned||null);
-      let query=supabase.from('appointments').select('*, profiles(full_name), barbers(display_name), appointment_services(*, services(name))').order('starts_at',{ascending:true});
+      let query=supabase.from('appointments').select('*, profiles(full_name), barbers(display_name), appointment_services(*, services(name))').neq('status','cancelled').order('starts_at',{ascending:true});
       if(p?.role!=='admin' && assigned?.id) query=query.eq('barber_id',assigned.id);
       const {data:a,error}=await query;
       if(error){setNotice(error.message);setAppointments([]);return;}
@@ -134,8 +134,11 @@ function App(){
   }
   async function cancelBooking(id){
     const {error}=await supabase.rpc('cancel_booking',{p_appointment_id:id});
-    setNotice(error?error.message:'Solicitação de cancelamento registrada.');
-    const {data}=await supabase.from('appointments').select('*, barbers(display_name), appointment_services(*, services(name))').order('starts_at');
+    if(error){setNotice(error.message);return;}
+    setAppointments(current=>current.filter(a=>a.id!==id));
+    const {error:pushError}=await supabase.functions.invoke('send-cancellation-notification',{body:{appointment_id:id}});
+    setNotice(pushError?'Horário cancelado e removido da agenda, mas não foi possível avisar o barbeiro.':'Horário cancelado. Ele foi removido das agendas e o barbeiro foi avisado.');
+    const {data}=await supabase.from('appointments').select('*, barbers(display_name), appointment_services(*, services(name))').neq('status','cancelled').order('starts_at');
     setAppointments(data||[]);
   }
   async function enableNotifications(){
