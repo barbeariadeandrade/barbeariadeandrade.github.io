@@ -4,3 +4,7 @@
 .nav a.nav-login[href*="instagram.com"],.footer-contact a[href*="instagram.com"]{display:inline-flex;align-items:center;gap:8px;color:#fff;text-decoration:none;background:linear-gradient(115deg,#405de6 0%,#833ab4 38%,#c13584 62%,#e1306c 80%,#f77737 100%);border:0;border-radius:8px;padding:10px 14px;font-weight:600;transition:filter .2s,transform .2s}
 .nav a.nav-login[href*="instagram.com"]:hover,.footer-contact a[href*="instagram.com"]:hover{color:#fff;filter:brightness(1.12);transform:translateY(-1px)}
 .footer-contact a[href*="instagram.com"]{font-size:11px}
+
+/* Link do Google Maps no rodapé, no mesmo formato visual do Instagram */
+.footer-contact a.maps-link{display:inline-flex;align-items:center;gap:8px;color:#fff!important;text-decoration:none!important;background:#25231e;border:1px solid #75613c;border-radius:8px;padding:10px 14px;font-weight:600;font-size:11px;transition:background .2s,transform .2s}
+.footer-contact a.maps-link:hover{color:#fff!important;background:#332f25;transform:translateY(-1px)}
