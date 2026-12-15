@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
     const restKey = Deno.env.get("ONESIGNAL_REST_API_KEY")!;
     if (!url || !anon || !service || !appId || !restKey) return json({ error: "Faltam secrets obrigatórios." }, 500);
 
-    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\\s+/i, "");
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     if (!token) return json({ error: "Não autenticado." }, 401);
     const auth = createClient(url, anon);
     const { data: { user }, error: authError } = await auth.auth.getUser(token);
