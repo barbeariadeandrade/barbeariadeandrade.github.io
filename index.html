@@ -6,6 +6,13 @@
     <meta name="theme-color" content="#10100f" />
     <meta name="description" content="Barbearia De Andrade — agende seu horário online." />
     <title>Barbearia De Andrade</title>
+    <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+    <script>
+      window.OneSignalDeferred = window.OneSignalDeferred || [];
+      OneSignalDeferred.push(async function(OneSignal) {
+        await OneSignal.init({ appId: "09bc6a95-82e1-4392-af08-16a6b178d095" });
+      });
+    </script>
   </head>
   <body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body>
 </html>
